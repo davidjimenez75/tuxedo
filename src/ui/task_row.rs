@@ -76,6 +76,7 @@ pub fn build_line<'a>(task: &'a Task, opts: RowOpts<'a>, theme: &Theme) -> Line<
         opts.match_term.and_then(|n| subseq_match_ci(body, n));
     let body_start = body.as_ptr() as usize;
     let mut rest = body;
+
     // Whether any visible body token has been emitted yet. Drives the
     // hidden-token branch's whitespace fix-up so a skipped token never
     // leaves a leading, trailing, or doubled space. When `hidden_keys`
@@ -93,6 +94,18 @@ pub fn build_line<'a>(task: &'a Task, opts: RowOpts<'a>, theme: &Theme) -> Line<
         }
         if rest.is_empty() {
             break;
+        }
+        // Status marker (`[ ]`, `[x]`, `[!]`, …) at this token boundary. Checked
+        // here — not via the whitespace tokenizer — because `[ ]` carries an
+        // interior space that would otherwise split into `[` and `]`. We're
+        // right after a whitespace run (or at the body start), so a match is
+        // always a standalone marker. Recolor just the marker and move on; the
+        // marker never participates in search highlighting.
+        if let Some((mark, color)) = status_mark_at(rest, theme) {
+            spans.push(Span::styled(mark, Style::default().fg(color)));
+            rest = &rest[mark.len()..];
+            emitted_body_token = true;
+            continue;
         }
         let tok_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
         let token = &rest[..tok_end];
@@ -245,6 +258,38 @@ pub(crate) fn url_token_style(task_done: bool, theme: &Theme) -> Style {
         style = style.add_modifier(Modifier::DIM);
     }
     style
+}
+
+/// If `s` opens with a recognized status marker followed by whitespace or
+/// end-of-string, return the marker literal and its theme color. Callers pass a
+/// slice positioned at a token boundary, so a match is a standalone marker
+/// (e.g. `[x]y` is rejected). Markers vary in byte length — `[·]` is 4 bytes
+/// and `[..]` is 4 chars — so we match each literal by prefix rather than
+/// slicing a fixed width. `[ ]`/`[_]` share `mark_open`; `[·]`/`[.]`/`[..]` are
+/// WIP and share `mark_important`.
+fn status_mark_at(s: &str, theme: &Theme) -> Option<(&'static str, Color)> {
+    // `[..]` before `[.]` so the longer marker is preferred at a shared prefix.
+    let table: [(&'static str, Color); 10] = [
+        ("[ ]", theme.mark_open),
+        ("[_]", theme.mark_open),
+        ("[x]", theme.mark_done),
+        ("[-]", theme.mark_cancelled),
+        ("[i]", theme.mark_info),
+        ("[!]", theme.mark_important),
+        ("[?]", theme.mark_question),
+        ("[·]", theme.mark_important),
+        ("[..]", theme.mark_important),
+        ("[.]", theme.mark_important),
+    ];
+    table.into_iter().find_map(|(mark, color)| {
+        let rest = s.strip_prefix(mark)?;
+        // Standalone only: the marker must end the body or be followed by space.
+        match rest.chars().next() {
+            None => Some((mark, color)),
+            Some(c) if c.is_whitespace() => Some((mark, color)),
+            _ => None,
+        }
+    })
 }
 
 fn sigil_token_color(token: &str, task: &Task, theme: &Theme) -> Option<Color> {
@@ -534,6 +579,101 @@ mod tests {
             url_span.style.fg,
             Some(MUTED.dim),
             "URL must not pick up the dim key-value color",
+        );
+    }
+
+    /// Render `raw` and return the fg color of the span whose content is `mark`,
+    /// or None if no such span exists.
+    fn mark_color(raw: &str, mark: &str) -> Option<ratatui::style::Color> {
+        let task = parse_line(raw).unwrap();
+        let opts = RowOpts {
+            idx_label: 0,
+            cursor: false,
+            multi_mode: false,
+            multi_checked: false,
+            selected: false,
+            show_line_num: false,
+            match_term: None,
+            today: "2026-05-06",
+            hidden_keys: &[],
+        };
+        let line = build_line(&task, opts, &MUTED);
+        line.spans
+            .iter()
+            .find(|s| s.content.as_ref() == mark)
+            .and_then(|s| s.style.fg)
+    }
+
+    #[test]
+    fn leading_status_mark_is_colored() {
+        // `[ ]` carries an interior space, so it must be detected as a prefix
+        // (not a whitespace token) for this to work at all.
+        assert_eq!(mark_color("[ ] Pay rent", "[ ]"), Some(MUTED.mark_open));
+        assert_eq!(mark_color("[_] Pay rent", "[_]"), Some(MUTED.mark_open));
+        assert_eq!(mark_color("[x] Pay rent", "[x]"), Some(MUTED.mark_done));
+        assert_eq!(
+            mark_color("[-] Pay rent", "[-]"),
+            Some(MUTED.mark_cancelled)
+        );
+        assert_eq!(mark_color("[i] Pay rent", "[i]"), Some(MUTED.mark_info));
+        assert_eq!(
+            mark_color("[!] Pay rent", "[!]"),
+            Some(MUTED.mark_important)
+        );
+        assert_eq!(mark_color("[?] Pay rent", "[?]"), Some(MUTED.mark_question));
+    }
+
+    #[test]
+    fn wip_status_marks_are_orange() {
+        // `[·]` (multi-byte middle dot), `[.]` and `[..]` are WIP → mark_important.
+        assert_eq!(
+            mark_color("[·] Pay rent", "[·]"),
+            Some(MUTED.mark_important)
+        );
+        assert_eq!(
+            mark_color("[.] Pay rent", "[.]"),
+            Some(MUTED.mark_important)
+        );
+        assert_eq!(
+            mark_color("[..] Pay rent", "[..]"),
+            Some(MUTED.mark_important),
+        );
+        // `[..]` wins over `[.]` so it's never rendered as a `[.]` span + `]`.
+        assert_eq!(mark_color("[..] Pay rent", "[.]"), None);
+    }
+
+    #[test]
+    fn status_mark_colored_anywhere_in_line() {
+        // Mid-line marker is colored too (not just at the start).
+        assert_eq!(
+            mark_color("Pay rent [!] now", "[!]"),
+            Some(MUTED.mark_important),
+        );
+        // Markdown-style list lines: `- [x] ...` / `- [ ] ...`. The `[x]`/`[ ]`
+        // follows the `- ` bullet, so it isn't the first token.
+        assert_eq!(mark_color("- [x] Done thing", "[x]"), Some(MUTED.mark_done));
+        assert_eq!(mark_color("- [ ] Open thing", "[ ]"), Some(MUTED.mark_open));
+    }
+
+    #[test]
+    fn status_mark_must_be_standalone() {
+        // Head of a longer token (`[x]y`) is not a marker.
+        let task = parse_line("[x]y rent").unwrap();
+        let opts = RowOpts {
+            idx_label: 0,
+            cursor: false,
+            multi_mode: false,
+            multi_checked: false,
+            selected: false,
+            show_line_num: false,
+            match_term: None,
+            today: "2026-05-06",
+            hidden_keys: &[],
+        };
+        let line = build_line(&task, opts, &MUTED);
+        assert!(
+            !line.spans.iter().any(|s| s.content.as_ref() == "[x]"),
+            "`[x]y` must not be split into a `[x]` marker span",
         );
     }
 

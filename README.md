@@ -76,8 +76,9 @@ curl -o ~/.config/tuxedo/themes/gruvbox-dark-soft.toml \
 <summary>Theme file format and field reference</summary>
 
 A theme file is one `key = value` per line. `name` is the label shown in the
-picker; every other field is a `#rrggbb` color. All fields are required: a file
-missing one, carrying an unparseable color, or whose `name` collides with
+picker; every other field is a `#rrggbb` color. All fields are required except
+the optional `mark_*` status-marker colors (see below): a file missing a
+required field, carrying an unparseable color, or whose `name` collides with
 another theme is skipped with a warning at startup.
 
 | Field | Colors |
@@ -104,6 +105,32 @@ another theme is skipped with a warning at startup.
 | `done` | completed tasks |
 | `selected` | selected-row background (visual mode) and the active filter |
 | `matched` | search-match highlight |
+| `mark_open` *(optional)* | `[ ]` / `[_]` status markers — defaults to `overdue` |
+| `mark_done` *(optional)* | `[x]` status marker — defaults to `project` |
+| `mark_cancelled` *(optional)* | `[-]` status marker — defaults to `dim` |
+| `mark_info` *(optional)* | `[i]` status marker — defaults to `pri_d` |
+| `mark_important` *(optional)* | `[!]` status marker — defaults to `context` |
+| `mark_question` *(optional)* | `[?]` status marker — defaults to `accent` |
+
+### Status markers
+
+When a task description begins with a bracketed status marker, tuxedo colors
+just that marker so it stands out at a glance. Recognized markers:
+
+| Marker | Meaning | Default color |
+| --- | --- | --- |
+| `[ ]` `[_]` | open | red |
+| `[x]` | done | green |
+| `[-]` | cancelled | gray |
+| `[i]` | info | blue |
+| `[!]` | important | orange |
+| `[?]` | question | light blue |
+| `[·]` `[.]` `[..]` | WIP (in progress) | orange |
+
+The marker is recognized anywhere in the description as long as it stands alone
+(surrounded by spaces or line ends) — so Markdown-style list lines like
+`- [x] done` and `- [ ] todo` are colored too. Override any color per theme with
+the matching `mark_*` field above.
 
 </details>
 

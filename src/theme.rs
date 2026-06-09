@@ -33,6 +33,15 @@ pub struct Theme {
     pub done: Color,
     pub selected: Color,
     pub matched: Color,
+    // Status-mark colors for leading task markers like `[ ]`, `[x]`, `[!]`.
+    // Optional in user TOML themes (see `parse_theme`), so they default to an
+    // existing palette color when absent — old theme files keep loading.
+    pub mark_open: Color,
+    pub mark_done: Color,
+    pub mark_cancelled: Color,
+    pub mark_info: Color,
+    pub mark_important: Color,
+    pub mark_question: Color,
 }
 
 impl Theme {
@@ -78,6 +87,12 @@ pub const MUTED: Theme = Theme {
     done: rgb(0x5a, 0x62, 0x70),
     selected: rgb(0x2f, 0x39, 0x47),
     matched: rgb(0xd4, 0xb0, 0x6a),
+    mark_open: rgb(0xe0, 0x7a, 0x7a),
+    mark_done: rgb(0x7a, 0xa6, 0x7a),
+    mark_cancelled: rgb(0x6b, 0x72, 0x80),
+    mark_info: rgb(0x7a, 0x9e, 0xc9),
+    mark_important: rgb(0xff, 0x8c, 0x00),
+    mark_question: rgb(0x8a, 0xa9, 0xc9),
 };
 
 pub const DAWN: Theme = Theme {
@@ -107,6 +122,12 @@ pub const DAWN: Theme = Theme {
     done: rgb(0xa8, 0x9a, 0x82),
     selected: rgb(0xed, 0xe0, 0xc8),
     matched: rgb(0xa3, 0x72, 0x2a),
+    mark_open: rgb(0xb8, 0x48, 0x3a),
+    mark_done: rgb(0x5a, 0x7a, 0x3a),
+    mark_cancelled: rgb(0x8a, 0x7e, 0x6a),
+    mark_info: rgb(0x3a, 0x6a, 0x8a),
+    mark_important: rgb(0xf5, 0x6a, 0x00),
+    mark_question: rgb(0x3a, 0x7a, 0x9a),
 };
 
 pub const NORD: Theme = Theme {
@@ -136,6 +157,12 @@ pub const NORD: Theme = Theme {
     done: rgb(0x4c, 0x56, 0x6a),
     selected: rgb(0x43, 0x4c, 0x5e),
     matched: rgb(0xeb, 0xcb, 0x8b),
+    mark_open: rgb(0xbf, 0x61, 0x6a),
+    mark_done: rgb(0xa3, 0xbe, 0x8c),
+    mark_cancelled: rgb(0x6c, 0x76, 0x86),
+    mark_info: rgb(0x81, 0xa1, 0xc1),
+    mark_important: rgb(0xff, 0x8c, 0x00),
+    mark_question: rgb(0x88, 0xc0, 0xd0),
 };
 
 pub const MATRIX: Theme = Theme {
@@ -165,6 +192,12 @@ pub const MATRIX: Theme = Theme {
     done: rgb(0x3f, 0x6a, 0x3f),
     selected: rgb(0x1f, 0x3a, 0x1f),
     matched: rgb(0xff, 0xd6, 0x6e),
+    mark_open: rgb(0xff, 0x8c, 0x8c),
+    mark_done: rgb(0x9f, 0xff, 0x9f),
+    mark_cancelled: rgb(0x3f, 0x6a, 0x3f),
+    mark_info: rgb(0x7f, 0xd0, 0xff),
+    mark_important: rgb(0xff, 0x8c, 0x00),
+    mark_question: rgb(0x9f, 0xe6, 0xff),
 };
 
 pub const TERMINAL: Theme = Theme {
@@ -194,6 +227,14 @@ pub const TERMINAL: Theme = Theme {
     done: Color::DarkGray,
     selected: Color::DarkGray,
     matched: Color::Yellow,
+    mark_open: Color::Red,
+    mark_done: Color::Green,
+    mark_cancelled: Color::DarkGray,
+    mark_info: Color::Blue,
+    // Index 208 is xterm's bright orange (~#ff8700): vivid and clearly distinct
+    // from Red, which named ANSI colors can't express.
+    mark_important: Color::Indexed(208),
+    mark_question: Color::Cyan,
 };
 
 pub const BUILT_IN: &[&Theme] = &[&MUTED, &DAWN, &NORD, &MATRIX, &TERMINAL];
@@ -340,6 +381,12 @@ fn parse_theme(s: &str) -> Result<Theme, String> {
             .ok_or_else(|| format!("missing field '{field}'"))
     };
 
+    // Optional status-mark fields default to an existing palette color so that
+    // theme files written before these fields existed keep loading unchanged.
+    let opt = |field: &'static str, fallback: Color| -> Color {
+        colors.get(field).copied().unwrap_or(fallback)
+    };
+
     let leaked_name: &'static str = Box::leak(name.into_boxed_str());
 
     Ok(Theme {
@@ -369,6 +416,12 @@ fn parse_theme(s: &str) -> Result<Theme, String> {
         done: get("done")?,
         selected: get("selected")?,
         matched: get("matched")?,
+        mark_open: opt("mark_open", get("overdue")?),
+        mark_done: opt("mark_done", get("project")?),
+        mark_cancelled: opt("mark_cancelled", get("dim")?),
+        mark_info: opt("mark_info", get("pri_d")?),
+        mark_important: opt("mark_important", get("context")?),
+        mark_question: opt("mark_question", get("accent")?),
     })
 }
 
@@ -398,6 +451,14 @@ const COLOR_FIELDS: &[&str] = &[
     "done",
     "selected",
     "matched",
+    // Optional status-mark fields. Recognized so user themes may override them,
+    // but not required — `parse_theme` falls back to a palette color when absent.
+    "mark_open",
+    "mark_done",
+    "mark_cancelled",
+    "mark_info",
+    "mark_important",
+    "mark_question",
 ];
 
 fn match_color_field(k: &str) -> Option<&'static str> {
@@ -486,6 +547,28 @@ matched = #b58900
         // priority_color stays wired through the parsed theme
         assert_eq!(t.priority_color('A'), Color::Rgb(0xdc, 0x32, 0x2f));
         assert_eq!(t.priority_color('Z'), Color::Rgb(0x6c, 0x71, 0xc4));
+    }
+
+    #[test]
+    fn parse_theme_without_mark_fields_uses_defaults() {
+        // FULL_THEME predates the mark_* fields; it must still parse, with the
+        // new fields defaulting to existing palette colors.
+        let t = parse_theme(FULL_THEME).expect("parse should succeed");
+        assert_eq!(t.mark_open, t.overdue);
+        assert_eq!(t.mark_done, t.project);
+        assert_eq!(t.mark_cancelled, t.dim);
+        assert_eq!(t.mark_info, t.pri_d);
+        assert_eq!(t.mark_important, t.context);
+        assert_eq!(t.mark_question, t.accent);
+    }
+
+    #[test]
+    fn parse_theme_respects_explicit_mark_field() {
+        let body = format!("{FULL_THEME}mark_open = #abcdef\n");
+        let t = parse_theme(&body).expect("parse should succeed");
+        assert_eq!(t.mark_open, Color::Rgb(0xab, 0xcd, 0xef));
+        // unspecified mark fields still fall back to defaults
+        assert_eq!(t.mark_done, t.project);
     }
 
     #[test]
