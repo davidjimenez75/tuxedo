@@ -1,5 +1,6 @@
 ---
 source: tests/snapshots.rs
+assertion_line: 226
 expression: buffer_to_text(&buf)
 ---
  FILTERS                   ▶▮◀ /tmp/tuxedo-snapshot.txt  •  15 tas DETAIL                           
@@ -19,9 +20,10 @@ expression: buffer_to_text(&buf)
    @l│    p                 cycle priority A→B→C→·    T                 cycle theme           │     
    @p│    c                 add/remove context        D                 cycle density         │     
      │    +                 add project               L                 toggle line numbers   │     
-     │    yy                copy line to clipboard                                            │     
-     │    yb                copy body only          SYSTEM                                    │     
-     │    u                 undo                      : / Ctrl-P        command palette       │     
+     │    yy                copy line to clipboard    M                 toggle colored markers│     
+     │    yb                copy body only                                                    │     
+     │    u                 undo                    SYSTEM                                    │     
+     │                                                : / Ctrl-P        command palette       │     
      │                                                s                 share capture QR      │     
      │                                                ? / ,             help / settings       │     
      │                                                q                 quit                  │     
@@ -30,7 +32,6 @@ expression: buffer_to_text(&buf)
      │    (A)               priority A-Z              due:YYYY-MM-DD    due date              │     
      │    YYYY-MM-DD        creation / done date      rec:Nu            recur (u in d/w/m/y/b)│     
      │    +project          project tag(s)            rec:+Nu           strict: anchor on due:│     
-     │    @context          context tag(s)            x DATE BODY       completed task prefix │     
      └────────────────────────────────────────────────────────────────────────────────────────┘     
                                                                                                     
  HELP   ? close help                                         15 open · 2026-05-06 · tuxedo 2026.6.2

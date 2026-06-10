@@ -34,6 +34,7 @@ pub struct Prefs {
     pub layout: Layout,
     pub show_done: bool,
     pub show_future: bool,
+    pub colored_marks: bool,
     /// Metadata keys whose `key:value` tokens are hidden from task rows.
     /// Config-only (no in-app toggle); see `Config::hidden_keys`.
     pub hidden_keys: Vec<String>,
@@ -58,6 +59,7 @@ impl Prefs {
             },
             show_done: cfg.show_done.unwrap_or(false),
             show_future: cfg.show_future.unwrap_or(false),
+            colored_marks: cfg.colored_marks.unwrap_or(true),
             hidden_keys: cfg.hidden_keys,
         }
     }
@@ -125,6 +127,10 @@ impl Prefs {
         self.show_future = !self.show_future;
     }
 
+    pub fn toggle_colored_marks(&mut self) {
+        self.colored_marks = !self.colored_marks;
+    }
+
     /// Persist to the XDG config path. Returns the IO error so the caller
     /// can flash it (writing to stderr from inside the alt-screen would
     /// corrupt the TUI). Saving is best-effort — callers that don't care
@@ -144,6 +150,7 @@ impl Prefs {
         cfg.show_status_bar = Some(self.layout.status_bar);
         cfg.show_done = Some(self.show_done);
         cfg.show_future = Some(self.show_future);
+        cfg.colored_marks = Some(self.colored_marks);
         cfg.hidden_keys = self.hidden_keys.clone();
         cfg.save()
     }

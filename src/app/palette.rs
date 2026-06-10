@@ -193,6 +193,11 @@ pub const ENTRIES: &[PaletteEntry] = &[
         action: Action::ToggleLineNum,
     },
     PaletteEntry {
+        label: "toggle colored markers",
+        keys: "M",
+        action: Action::ToggleColoredMarks,
+    },
+    PaletteEntry {
         label: "open help",
         keys: "?",
         action: Action::OpenHelp,
@@ -513,6 +518,7 @@ mod tests {
             Action::CycleTheme,
             Action::CycleDensity,
             Action::ToggleLineNum,
+            Action::ToggleColoredMarks,
             Action::ToggleShowDone,
             Action::ToggleShowFuture,
             Action::CopyLine,

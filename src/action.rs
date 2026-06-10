@@ -43,6 +43,7 @@ pub enum Action {
     ToggleLineNum,
     ToggleShowDone,
     ToggleShowFuture,
+    ToggleColoredMarks,
     CopyLine,
     CopyBody,
     EscapeStack,

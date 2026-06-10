@@ -95,6 +95,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
             multi_checked: false,
             selected: false,
             show_line_num: app.prefs.layout.line_num,
+            colored_marks: app.prefs.colored_marks,
             match_term: None,
             today: app.today(),
             hidden_keys: &app.prefs.hidden_keys,

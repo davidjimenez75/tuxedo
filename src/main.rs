@@ -717,6 +717,7 @@ fn resolve_normal_key(app: &mut App, key: KeyEvent) -> Option<Action> {
         KeyCode::Char('L') => Action::ToggleLineNum,
         KeyCode::Char('H') => Action::ToggleShowDone,
         KeyCode::Char('F') => Action::ToggleShowFuture,
+        KeyCode::Char('M') => Action::ToggleColoredMarks,
         KeyCode::Esc => Action::EscapeStack,
         _ => return None,
     })
@@ -910,6 +911,10 @@ fn apply_action(app: &mut App, action: Action) {
             app.prefs.toggle_show_future();
             app.cursor = 0;
             app.recompute_visible();
+            app.save_prefs();
+        }
+        Action::ToggleColoredMarks => {
+            app.prefs.toggle_colored_marks();
             app.save_prefs();
         }
         Action::CopyLine => copy_current_task(app, false),

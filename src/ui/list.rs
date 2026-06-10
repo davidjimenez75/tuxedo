@@ -75,6 +75,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
                 multi_checked: app.selection.is_selected(abs),
                 selected: app.selection.is_selected(abs),
                 show_line_num: app.prefs.layout.line_num,
+                colored_marks: app.prefs.colored_marks,
                 match_term: if app.filter.search.is_empty() {
                     None
                 } else {

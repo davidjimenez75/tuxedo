@@ -53,6 +53,7 @@ const VIEW: Section = (
         ("T", "cycle theme"),
         ("D", "cycle density"),
         ("L", "toggle line numbers"),
+        ("M", "toggle colored markers"),
     ],
 );
 
