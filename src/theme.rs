@@ -42,6 +42,8 @@ pub struct Theme {
     pub mark_info: Color,
     pub mark_important: Color,
     pub mark_question: Color,
+    pub mark_idea: Color,
+    pub mark_verified: Color,
 }
 
 impl Theme {
@@ -93,6 +95,8 @@ pub const MUTED: Theme = Theme {
     mark_info: rgb(0x7a, 0x9e, 0xc9),
     mark_important: rgb(0xff, 0x8c, 0x00),
     mark_question: rgb(0x8a, 0xa9, 0xc9),
+    mark_idea: rgb(0xe8, 0xd0, 0x4a),
+    mark_verified: rgb(0x4a, 0xc2, 0x8a),
 };
 
 pub const DAWN: Theme = Theme {
@@ -128,6 +132,8 @@ pub const DAWN: Theme = Theme {
     mark_info: rgb(0x3a, 0x6a, 0x8a),
     mark_important: rgb(0xf5, 0x6a, 0x00),
     mark_question: rgb(0x3a, 0x7a, 0x9a),
+    mark_idea: rgb(0xd4, 0xa0, 0x10),
+    mark_verified: rgb(0x2a, 0x96, 0x6a),
 };
 
 pub const NORD: Theme = Theme {
@@ -163,6 +169,8 @@ pub const NORD: Theme = Theme {
     mark_info: rgb(0x81, 0xa1, 0xc1),
     mark_important: rgb(0xff, 0x8c, 0x00),
     mark_question: rgb(0x88, 0xc0, 0xd0),
+    mark_idea: rgb(0xeb, 0xcb, 0x8b),
+    mark_verified: rgb(0x76, 0xc9, 0x9a),
 };
 
 pub const MATRIX: Theme = Theme {
@@ -198,6 +206,8 @@ pub const MATRIX: Theme = Theme {
     mark_info: rgb(0x7f, 0xd0, 0xff),
     mark_important: rgb(0xff, 0x8c, 0x00),
     mark_question: rgb(0x9f, 0xe6, 0xff),
+    mark_idea: rgb(0xff, 0xd6, 0x6e),
+    mark_verified: rgb(0x6f, 0xff, 0xb0),
 };
 
 pub const TERMINAL: Theme = Theme {
@@ -235,6 +245,8 @@ pub const TERMINAL: Theme = Theme {
     // from Red, which named ANSI colors can't express.
     mark_important: Color::Indexed(208),
     mark_question: Color::Cyan,
+    mark_idea: Color::Yellow,
+    mark_verified: Color::LightGreen,
 };
 
 pub const BUILT_IN: &[&Theme] = &[&MUTED, &DAWN, &NORD, &MATRIX, &TERMINAL];
@@ -422,6 +434,8 @@ fn parse_theme(s: &str) -> Result<Theme, String> {
         mark_info: opt("mark_info", get("pri_d")?),
         mark_important: opt("mark_important", get("context")?),
         mark_question: opt("mark_question", get("accent")?),
+        mark_idea: opt("mark_idea", get("matched")?),
+        mark_verified: opt("mark_verified", get("pri_c")?),
     })
 }
 
@@ -459,6 +473,8 @@ const COLOR_FIELDS: &[&str] = &[
     "mark_info",
     "mark_important",
     "mark_question",
+    "mark_idea",
+    "mark_verified",
 ];
 
 fn match_color_field(k: &str) -> Option<&'static str> {

@@ -13,6 +13,7 @@ pub struct RowOpts<'a> {
     pub multi_checked: bool,
     pub selected: bool,
     pub show_line_num: bool,
+    pub colored_marks: bool,
     pub match_term: Option<&'a str>,
     pub today: &'a str,
     /// `key:value` tokens whose key is in this list are omitted from the
@@ -102,7 +103,12 @@ pub fn build_line<'a>(task: &'a Task, opts: RowOpts<'a>, theme: &Theme) -> Line<
         // always a standalone marker. Recolor just the marker and move on; the
         // marker never participates in search highlighting.
         if let Some((mark, color)) = status_mark_at(rest, theme) {
-            spans.push(Span::styled(mark, Style::default().fg(color)));
+            let style = if opts.colored_marks {
+                Style::default().bg(color).fg(contrast_fg(color))
+            } else {
+                Style::default()
+            };
+            spans.push(Span::styled(mark, style));
             rest = &rest[mark.len()..];
             emitted_body_token = true;
             continue;
@@ -265,18 +271,24 @@ pub(crate) fn url_token_style(task_done: bool, theme: &Theme) -> Style {
 /// slice positioned at a token boundary, so a match is a standalone marker
 /// (e.g. `[x]y` is rejected). Markers vary in byte length — `[·]` is 4 bytes
 /// and `[..]` is 4 chars — so we match each literal by prefix rather than
-/// slicing a fixed width. `[ ]`/`[_]` share `mark_open`; `[·]`/`[.]`/`[..]` are
-/// WIP and share `mark_important`.
+/// slicing a fixed width. `[ ]`/`[_]` share `mark_open`; `[x]`/`[X]`/`[+]`
+/// share `mark_done`; `[v]`/`[V]` share `mark_verified`; `[I]` is `mark_idea`;
+/// `[·]`/`[.]`/`[..]` are WIP and share `mark_important`.
 fn status_mark_at(s: &str, theme: &Theme) -> Option<(&'static str, Color)> {
     // `[..]` before `[.]` so the longer marker is preferred at a shared prefix.
-    let table: [(&'static str, Color); 10] = [
+    let table: [(&'static str, Color); 15] = [
         ("[ ]", theme.mark_open),
         ("[_]", theme.mark_open),
         ("[x]", theme.mark_done),
+        ("[X]", theme.mark_done),
+        ("[+]", theme.mark_done),
         ("[-]", theme.mark_cancelled),
         ("[i]", theme.mark_info),
+        ("[I]", theme.mark_idea),
         ("[!]", theme.mark_important),
         ("[?]", theme.mark_question),
+        ("[v]", theme.mark_verified),
+        ("[V]", theme.mark_verified),
         ("[·]", theme.mark_important),
         ("[..]", theme.mark_important),
         ("[.]", theme.mark_important),
@@ -290,6 +302,30 @@ fn status_mark_at(s: &str, theme: &Theme) -> Option<(&'static str, Color)> {
             _ => None,
         }
     })
+}
+
+/// Choose a contrasting foreground color for a colored background marker.
+/// Uses perceived-luminance (BT.601) for Rgb; approximates named ANSI colors.
+fn contrast_fg(bg: Color) -> Color {
+    match bg {
+        Color::Rgb(r, g, b) => {
+            let lum = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+            if lum > 128.0 { Color::Black } else { Color::White }
+        }
+        // Light named ANSI variants → black text for contrast.
+        Color::Yellow
+        | Color::LightYellow
+        | Color::LightGreen
+        | Color::LightCyan
+        | Color::LightBlue
+        | Color::LightMagenta
+        | Color::LightRed
+        | Color::White
+        | Color::Gray => Color::Black,
+        // All other named/indexed colors (Red, Green, Blue, DarkGray, Cyan,
+        // Indexed(208) orange, …) are visually dark enough for white text.
+        _ => Color::White,
+    }
 }
 
 fn sigil_token_color(token: &str, task: &Task, theme: &Theme) -> Option<Color> {
@@ -412,15 +448,9 @@ mod tests {
         // lowercased string lands off a char boundary in the source token.
         let task = parse_line("İa").unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
-            show_line_num: false,
             match_term: Some("a"),
             today: "2026-05-06",
-            hidden_keys: &[],
+            ..RowOpts::default()
         };
         // Build must not panic; we don't assert on the rendered spans.
         let _ = build_line(&task, opts, &MUTED);
@@ -433,15 +463,9 @@ mod tests {
         // positions, with the unmatched chars rendered in the base style.
         let task = parse_line("Call dentist").unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
-            show_line_num: false,
             match_term: Some("cade"),
             today: "2026-05-06",
-            hidden_keys: &[],
+            ..RowOpts::default()
         };
         let line = build_line(&task, opts, &MUTED);
         let highlight_bg = MUTED.matched;
@@ -461,15 +485,9 @@ mod tests {
     fn body_text(raw: &str, hidden: &[String]) -> String {
         let task = parse_line(raw).unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
-            show_line_num: false,
-            match_term: None,
             today: "2026-05-06",
             hidden_keys: hidden,
+            ..RowOpts::default()
         };
         let line = build_line(&task, opts, &MUTED);
         line.spans
@@ -528,15 +546,8 @@ mod tests {
         // emitted — break it intentionally only when changing the marker.
         let task = parse_line("See https://example.com for details").unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
-            show_line_num: false,
-            match_term: None,
             today: "2026-05-06",
-            hidden_keys: &[],
+            ..RowOpts::default()
         };
         let line = build_line(&task, opts, &MUTED);
         let url_span = line
@@ -559,15 +570,8 @@ mod tests {
         // the dim key-value style instead of the accent + underline.
         let task = parse_line("note http://example.com").unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
-            show_line_num: false,
-            match_term: None,
             today: "2026-05-06",
-            hidden_keys: &[],
+            ..RowOpts::default()
         };
         let line = build_line(&task, opts, &MUTED);
         let url_span = line
@@ -582,20 +586,32 @@ mod tests {
         );
     }
 
-    /// Render `raw` and return the fg color of the span whose content is `mark`,
-    /// or None if no such span exists.
+    /// Render `raw` and return the background color of the span whose content
+    /// is `mark`, or None if no such span exists. Colored-marks mode is on.
     fn mark_color(raw: &str, mark: &str) -> Option<ratatui::style::Color> {
         let task = parse_line(raw).unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
             show_line_num: false,
-            match_term: None,
+            colored_marks: true,
             today: "2026-05-06",
-            hidden_keys: &[],
+            ..RowOpts::default()
+        };
+        let line = build_line(&task, opts, &MUTED);
+        line.spans
+            .iter()
+            .find(|s| s.content.as_ref() == mark)
+            .and_then(|s| s.style.bg)
+    }
+
+    /// Render `raw` and return the foreground color of the span for `mark`.
+    /// Colored-marks mode is on.
+    fn mark_fg(raw: &str, mark: &str) -> Option<ratatui::style::Color> {
+        let task = parse_line(raw).unwrap();
+        let opts = RowOpts {
+            show_line_num: false,
+            colored_marks: true,
+            today: "2026-05-06",
+            ..RowOpts::default()
         };
         let line = build_line(&task, opts, &MUTED);
         line.spans
@@ -621,6 +637,36 @@ mod tests {
             Some(MUTED.mark_important)
         );
         assert_eq!(mark_color("[?] Pay rent", "[?]"), Some(MUTED.mark_question));
+        // done variants
+        assert_eq!(mark_color("[X] Pay rent", "[X]"), Some(MUTED.mark_done));
+        assert_eq!(mark_color("[+] Pay rent", "[+]"), Some(MUTED.mark_done));
+        // idea
+        assert_eq!(mark_color("[I] Pay rent", "[I]"), Some(MUTED.mark_idea));
+        // verified
+        assert_eq!(mark_color("[v] Pay rent", "[v]"), Some(MUTED.mark_verified));
+        assert_eq!(mark_color("[V] Pay rent", "[V]"), Some(MUTED.mark_verified));
+    }
+
+    #[test]
+    fn colored_marks_off_renders_plain() {
+        let task = parse_line("[x] Pay rent").unwrap();
+        let opts = RowOpts {
+            colored_marks: false,
+            today: "2026-05-06",
+            ..RowOpts::default()
+        };
+        let line = build_line(&task, opts, &MUTED);
+        let span = line.spans.iter().find(|s| s.content.as_ref() == "[x]").unwrap();
+        assert_eq!(span.style.bg, None, "no background when colored_marks=false");
+        assert_eq!(span.style.fg, None, "no foreground when colored_marks=false");
+    }
+
+    #[test]
+    fn status_mark_contrast_fg() {
+        // mark_open (rgb e0,7a,7a) has luminance ~152 → black fg.
+        assert_eq!(mark_fg("[ ] Pay rent", "[ ]"), Some(Color::Black));
+        // mark_cancelled (rgb 6b,72,80) has luminance ~114 → white fg.
+        assert_eq!(mark_fg("[-] Pay rent", "[-]"), Some(Color::White));
     }
 
     #[test]
@@ -660,15 +706,8 @@ mod tests {
         // Head of a longer token (`[x]y`) is not a marker.
         let task = parse_line("[x]y rent").unwrap();
         let opts = RowOpts {
-            idx_label: 0,
-            cursor: false,
-            multi_mode: false,
-            multi_checked: false,
-            selected: false,
-            show_line_num: false,
-            match_term: None,
             today: "2026-05-06",
-            hidden_keys: &[],
+            ..RowOpts::default()
         };
         let line = build_line(&task, opts, &MUTED);
         assert!(
